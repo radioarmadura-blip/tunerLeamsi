@@ -1,0 +1,399 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <title>Afinador de Guitarra</title>
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <style>
+    * {margin: 0; padding: 0; box-sizing: border-box;}
+    body {
+      display: flex; justify-content: center; align-items: center; flex-direction: column;
+      height: 100vh; background: #2D0066; font-family: Arial, sans-serif; overflow: hidden; color: white;
+    }
+
+    /* ======= CONTENEDOR DE FONDO ======= */
+    #background {
+      position: fixed; inset:0;
+      z-index: -1; overflow:hidden;
+    }
+    #background img, #background video { width:100%; height:100%; object-fit: cover; }
+
+    /* ======= LOADER ======= */
+    #loader {
+      position: absolute; inset:0;
+      display:flex; flex-direction:column; justify-content:center; align-items:center;
+      background: #2D0066; z-index: 10;
+    }
+    .circle {
+      width: 140px; height: 140px; border: 6px solid transparent; border-radius: 50%;
+      border-top-color: #ff0040; display: flex; justify-content: center; align-items: center;
+      animation: spin 2s linear infinite, colorchange 4s linear infinite;
+    }
+    @keyframes spin { 0% { transform: rotate(0deg);} 100% { transform: rotate(360deg);} }
+    @keyframes colorchange {
+      0% { border-top-color: #ff0040;} 25% { border-top-color: #00ff95;}
+      50% { border-top-color: #008cff;} 75% { border-top-color: #ffd500;}
+      100% { border-top-color: #ff0040;}
+    }
+    .equalizer { display: flex; align-items: flex-end; gap: 4px; height: 80px; }
+    .bar {
+      width: 8px; border-radius: 4px; animation: bounce 1s infinite ease-in-out, barcolor 4s linear infinite;
+    }
+    .bar:nth-child(1) { animation-delay: 0s, 0s; }
+    .bar:nth-child(2) { animation-delay: 0.2s, 0.5s; }
+    .bar:nth-child(3) { animation-delay: 0.4s, 1s; }
+    .bar:nth-child(4) { animation-delay: 0.6s, 1.5s; }
+    .bar:nth-child(5) { animation-delay: 0.8s, 2s; }
+    @keyframes bounce { 0%, 100% { height: 20%; } 50% { height: 100%; } }
+    @keyframes barcolor {
+      0% { background: #ff0040; } 25% { background: #00ff95; } 50% { background: #008cff; }
+      75% { background: #ffd500; } 100% { background: #ff0040; }
+    }
+    #text {
+      margin-top: 25px; font-size: clamp(1rem, 2.5vw, 2rem); font-weight: bold;
+      letter-spacing: 2px; display: flex; flex-wrap: wrap; justify-content: center; text-align: center; gap: 4px; max-width: 90%;
+    }
+    .letter { opacity: 0; transition: all 0.4s ease-in-out; }
+
+    /* ======= APP ======= */
+    #app { display: none; width: 100%; max-width: 520px; padding: 18px; }
+    .card {
+      background: #2D0066); border: 1px solid #1e1e1e; border-radius: 14px; padding: 18px;
+      box-shadow: 0 10px 30px rgba(0,0,0,.35);
+    }
+    .top { display:flex; align-items:center; justify-content:space-between; margin-bottom: 16px; }
+    .title { font-size: 1.05rem; opacity: .9; }
+    .micBtn {
+      display:flex; align-items:center; gap:10px; background:#1b1b1b; border:1px solid #2a2a2a;
+      padding:8px 12px; border-radius: 999px; cursor: pointer; user-select:none;
+    }
+    .micDot { width:10px; height:10px; border-radius:50%; background:#666; }
+    .micBtn.active .micDot { background:#00ff95; box-shadow:0 0 10px rgba(0,255,149,.8); }
+
+    .dialWrap { position: relative; height: 260px; }
+    .dial {
+      position:absolute; left:50%; transform:translateX(-50%); bottom: 60px;
+      width: min(90%, 420px); height: calc(min(90%, 420px) / 2);
+      border-top-left-radius: 999px; border-top-right-radius: 999px;
+      border-top: 6px solid #2e2e2e; overflow: visible;
+    }
+    .seg {
+      position:absolute; bottom:-6px; left:50%;
+      width: 22px; height: 10px; border-radius: 6px;
+      background:#3a3a3a; opacity:.65;
+      transform-origin: center 140px;
+    }
+    .seg.active { background:#9aa0a6; opacity:1; }
+    .seg.good   { background:#00ff95; box-shadow:0 0 12px rgba(0,255,149,.9); }
+
+    .marker {
+      position:absolute; top:-10px; left:50%; transform:translateX(-50%);
+      width: 0; height: 0; border-left: 10px solid transparent; border-right:10px solid transparent;
+      border-top: 14px solid #9aa0a6;
+    }
+
+    .needle {
+      position:absolute; bottom: 60px; left:50%; transform: translateX(-50%) rotate(0deg);
+      width: 4px; height: 110px; background: #ff4d4d; transform-origin: bottom center;
+      transition: transform .14s ease; box-shadow: 0 0 10px rgba(255,77,77,.7);
+    }
+    .centerBar { position:absolute; bottom: 58px; left:50%; transform: translateX(-50%); width: 26px; height: 8px; background:#e8eaed; border-radius: 4px; }
+
+    .flat, .sharp { position:absolute; bottom: 95px; font-size: 1.6rem; color:#9aa0a6; opacity:.9; }
+    .flat { left: 12%; } .sharp{ right: 12%; }
+
+    .note { text-align:center; font-size: 1.8rem; font-weight: 700; margin-top: 155px; letter-spacing: 1px; }
+    .msg  { text-align:center; margin-top: 6px; opacity:.85; }
+
+    .levels { display:flex; gap:6px; margin-top: 14px; justify-content:center; }
+    .lvl { width: 10px; height: 18px; background:#2f2f2f; border-radius: 4px; transition: height .08s linear, background .1s; }
+
+    /* ======= CUADROS DE NOTAS ======= */
+    .notes { margin-top: 20px; display:flex; justify-content: center; gap: 10px; }
+    .noteBox {
+      padding: 8px 12px; border-radius: 8px; font-weight: bold; color: #fff;
+      box-shadow: 0 4px 10px rgba(0,0,0,0.4); font-size: 1rem;
+    }
+    .noteBox:nth-child(1){ background:#ff0040; }
+    .noteBox:nth-child(2){ background:#00ff95; }
+    .noteBox:nth-child(3){ background:#008cff; }
+    .noteBox:nth-child(4){ background:#ffd500; color:#111; }
+    .noteBox:nth-child(5){ background:#ff6fff; }
+    .noteBox:nth-child(6){ background:#ff7f00; }
+
+    @media (max-width: 420px){
+      .dialWrap{ height: 240px; }
+      .note{ margin-top: 140px; }
+    }
+  </style>
+</head>
+<body>
+  <!-- ======= BACKGROUND ======= -->
+  <div id="background">
+    <!-- Usa imagen o video (dejo video de muestra). Añadí playsinline para iOS -->
+    <!-- <img src="https://cdn.pixabay.com/video/2023/03/09/153957-806571952_tiny.jpg" alt="Fondo"> -->
+    <video src="https://cdn.pixabay.com/video/2023/03/09/153957-806571952_large.mp4" autoplay muted loop playsinline></video>
+  </div>
+
+  <!-- ======= LOADER ======= -->
+  <div id="loader">
+    <div class="circle">
+      <div class="equalizer">
+        <div class="bar"></div><div class="bar"></div><div class="bar"></div>
+        <div class="bar"></div><div class="bar"></div>
+      </div>
+    </div>
+    <div id="text"></div>
+  </div>
+
+  <!-- ======= AFINADOR ======= -->
+  <div id="app">
+    <div class="card">
+      <div class="top">
+        <div class="title">Tuner</div>
+        <div class="micBtn" id="micBtn" title="Activar micrófono">
+          <div class="micDot" id="micDot"></div>
+          <div style="opacity:.85">Mic</div>
+        </div>
+      </div>
+
+      <div class="dialWrap">
+        <div class="dial" id="dial"><div class="marker"></div></div>
+        <div class="needle" id="needle"></div>
+        <div class="centerBar"></div>
+        <div class="flat">♭</div><div class="sharp">#</div>
+        <div class="note" id="noteText">Presiona “Mic” para comenzar</div>
+        <div class="msg" id="msgText">Permite el uso del micrófono (HTTPS)</div>
+      </div>
+
+      <div class="levels" id="levels"></div>
+
+      <div class="notes">
+        <div class="noteBox">E</div><div class="noteBox">A</div><div class="noteBox">D</div>
+        <div class="noteBox">G</div><div class="noteBox">B</div><div class="noteBox">E</div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    /* ===== Loader Animación ===== */
+    const textContainer = document.getElementById("text");
+    const word = "Tuner/LeamsiRec";
+    const colors = ["#ff0040", "#00ff95", "#008cff", "#ffd500", "#ff6fff"];
+
+    [...word].forEach((letter, i) => {
+      const span = document.createElement("span");
+      span.classList.add("letter");
+      span.textContent = letter;
+      textContainer.appendChild(span);
+      setTimeout(() => { span.style.opacity = 1; span.style.color = colors[i % colors.length]; }, i * 200);
+    });
+    setTimeout(() => {
+      document.querySelectorAll(".letter").forEach((span, i) => {
+        setTimeout(() => { span.style.color = "#fff"; }, i * 50);
+      });
+    }, word.length * 200 + 1000);
+
+    // Mostramos la app y construimos los segmentos/después del loader
+    const revealAt = word.length * 200 + 2500;
+    setTimeout(() => {
+      document.getElementById("loader").style.display = "none";
+      document.getElementById("app").style.display = "block";
+      initUI(); // <— AQUÍ se construyen los segmentos (antes no, porque #app estaba oculto)
+    }, revealAt);
+
+    /* ===== Afinador ===== */
+    const micBtn  = document.getElementById('micBtn');
+    const micDot  = document.getElementById('micDot');
+    const needle  = document.getElementById('needle');
+    const noteTxt = document.getElementById('noteText');
+    const msgTxt  = document.getElementById('msgText');
+    const dial    = document.getElementById('dial');
+    const levels  = document.getElementById('levels');
+
+    // Segmentos semicírculo
+    const SEGMENTS = 13;
+    const segElems = [];
+    function buildSegments() {
+      const rect = dial.getBoundingClientRect();
+      const radius = rect.width/2;
+      for (let i=0;i<SEGMENTS;i++){
+        const seg = document.createElement('div');
+        seg.className = 'seg';
+        const ang = -90 + (180/(SEGMENTS-1)) * i;
+        const rad = (Math.PI/180)*ang;
+        const x = Math.cos(rad) * (radius-12);
+        const y = Math.sin(rad) * (radius-12);
+        seg.style.left = `calc(50% + ${x-11}px)`;
+        seg.style.bottom = `${(radius + y) - 6}px`;
+        segElems.push(seg);
+        dial.appendChild(seg);
+      }
+    }
+
+    // Barras de nivel del micro
+    const LVL_BARS = 8;
+    const lvlElems = [];
+    function buildLevels(){
+      for(let i=0;i<LVL_BARS;i++){
+        const b = document.createElement('div');
+        b.className='lvl';
+        levels.appendChild(b);
+        lvlElems.push(b);
+      }
+    }
+
+    function initUI(){
+      // construir cuando #app YA es visible
+      buildSegments();
+      buildLevels();
+      // Redibujar segmentos si cambia el tamaño
+      window.addEventListener('resize', ()=>{
+        segElems.forEach(s=>s.remove());
+        segElems.length=0;
+        buildSegments();
+      });
+    }
+
+    // Notas estándar guitarra
+    const STRINGS = [
+      {name:'E2', f:82.41},{name:'A2', f:110.00},{name:'D3', f:146.83},
+      {name:'G3', f:196.00},{name:'B3', f:246.94},{name:'E4', f:329.63},
+    ];
+
+    let audioCtx, analyser, timeBuf, byteBuf, running=false, rafId;
+
+    function nearestNote(freq){
+      let best = STRINGS[0], d = Math.abs(freq-STRINGS[0].f);
+      for(const s of STRINGS){ const dd = Math.abs(freq-s.f); if(dd<d){ d=dd; best=s; } }
+      return best;
+    }
+    const log2 = x => Math.log(x)/Math.log(2);
+    const cents = (f, tgt) => 1200 * log2(f/tgt);
+
+    function autoCorrelate(buf, sampleRate){
+      let SIZE = buf.length;
+      // energía
+      let rms=0; for(let i=0;i<SIZE;i++){ const v=buf[i]; rms += v*v; }
+      rms = Math.sqrt(rms/SIZE); if(rms < 0.01) return -1;
+
+      // recorte
+      let r1=0, r2=SIZE-1, thres=0.2;
+      for(let i=0;i<SIZE/2;i++){ if(Math.abs(buf[i])<thres){ r1=i; break; } }
+      for(let i=1;i<SIZE/2;i++){ if(Math.abs(buf[SIZE-i])<thres){ r2=SIZE-i; break; } }
+      const newData = buf.slice(r1, r2); SIZE = newData.length;
+
+      // autocorrelación simple
+      const c = new Array(SIZE).fill(0);
+      for(let i=0;i<SIZE;i++){ for(let j=0;j<SIZE-i;j++){ c[i] += newData[j] * newData[j+i]; } }
+      let d=0; while(c[d] > c[d+1]) d++;
+      let maxval=-1, maxpos=-1;
+      for(let i=d;i<SIZE;i++){ if(c[i] > maxval){ maxval=c[i]; maxpos=i; } }
+      if(maxpos <= 0) return -1;
+      return sampleRate / maxpos;
+    }
+
+    function setSegmentsByCents(c){
+      const maxC = 50; const clamp = Math.max(-maxC, Math.min(maxC, c));
+      const pos = Math.round(((clamp + maxC) / (2*maxC)) * (SEGMENTS-1));
+      segElems.forEach((s,i)=>{
+        s.classList.toggle('active', i===pos);
+        s.classList.toggle('good', Math.abs(c)<=5 && i===Math.floor((SEGMENTS-1)/2));
+      });
+    }
+
+    function setNeedleByCents(c){
+      const angle = Math.max(-50, Math.min(50, c));
+      needle.style.transform = `translateX(-50%) rotate(${angle}deg)`;
+      if(Math.abs(c)<=5){
+        needle.style.background='#00ff95'; needle.style.boxShadow='0 0 12px rgba(0,255,149,.9)';
+      } else {
+        needle.style.background='#ff4d4d'; needle.style.boxShadow='0 0 10px rgba(255,77,77,.7)';
+      }
+    }
+
+    function drawLevels(vol){
+      const n = Math.round(vol * LVL_BARS);
+      lvlElems.forEach((b,i)=>{
+        const on = i < n;
+        b.style.height = (12 + i*4) + 'px';
+        if(on){
+          // gradiente de verde (bajo) a rojo (alto)
+          const pct = n <= 1 ? 0 : i/(n-1);
+          const hue = Math.floor(120 * (1 - pct)); // 120=verde → 0=rojo
+          b.style.background = `hsl(${hue},100%,50%)`;
+        } else {
+          b.style.background = '#2f2f2f';
+        }
+      });
+    }
+
+    function loop(){
+      if(!running) return;
+      analyser.getFloatTimeDomainData(timeBuf);
+      analyser.getByteTimeDomainData(byteBuf);
+
+      // volumen aprox
+      let sum=0;
+      for(let i=0;i<byteBuf.length;i++){
+        let v = (byteBuf[i]-128)/128; sum += v*v;
+      }
+      const vol = Math.min(1, Math.sqrt(sum/byteBuf.length)*4);
+      drawLevels(vol);
+
+      // frecuencia
+      const f = autoCorrelate(timeBuf, audioCtx.sampleRate);
+      if(f > 0){
+        const best = nearestNote(f);
+        const c = cents(f, best.f);
+        setNeedleByCents(c);
+        setSegmentsByCents(c);
+
+        const tuned = Math.abs(c) <= 5;
+        noteTxt.textContent = `${best.name}  •  ${f.toFixed(2)} Hz`;
+        msgTxt.textContent  = tuned ? 'Tu cuerda está afinada ✅' : (c<0 ? 'Sube un poco (aguda)' : 'Baja un poco (grave)');
+        micBtn.classList.add('active');
+      } else {
+        msgTxt.textContent = 'Escuchando…';
+      }
+      rafId = requestAnimationFrame(loop);
+    }
+
+    async function start(){
+      if(running) return;
+      try{
+        const stream = await navigator.mediaDevices.getUserMedia({
+          audio:{ echoCancellation:false, noiseSuppression:false, autoGainControl:false }
+        });
+        audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        // iOS/Chrome puede iniciar en 'suspended' → resume en gesto de usuario
+        if(audioCtx.state === 'suspended'){ await audioCtx.resume(); }
+
+        const src = audioCtx.createMediaStreamSource(stream);
+        analyser = audioCtx.createAnalyser();
+        analyser.fftSize = 4096;
+        analyser.smoothingTimeConstant = 0.85;
+        src.connect(analyser);
+        timeBuf = new Float32Array(analyser.fftSize);
+        byteBuf = new Uint8Array(analyser.fftSize);
+        running = true;
+
+        micBtn.classList.add('active');
+        micDot.style.background = '#00ff95';
+        noteTxt.textContent = 'Toca una cuerda 🎸';
+        msgTxt.textContent = 'Afinación estándar E A D G B E';
+        loop();
+      }catch(e){
+        running = false;
+        micBtn.classList.remove('active');
+        micDot.style.background = '#666';
+        noteTxt.textContent = 'Permiso de micrófono denegado ❌';
+        msgTxt.textContent  = 'Abre por HTTPS y concede permisos.';
+        console.error(e);
+      }
+    }
+
+    micBtn.addEventListener('click', start);
+  </script>
+</body>
+</html>
